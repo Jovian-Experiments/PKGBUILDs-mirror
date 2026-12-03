@@ -33,7 +33,7 @@ pkgname=(
   pulse-native-provider
 )
 pkgver=1.6.8
-pkgrel=1.9
+pkgrel=1.10
 epoch=1
 pkgdesc="Low-latency audio/video router and processor"
 url="https://pipewire.org"
@@ -121,6 +121,13 @@ source=(
     "0017-pulse-server-Expose-commands-for-sink-volume-control.patch"
     "0018-spa-varlink-Set-a-default-read-timeout-for-sync-call.patch"
 
+    # Holo: add patches to not leak ext-volume clients, avoiding possible wireplumber hang on teardown
+    # Note that those patches are part of the ext-volume control support, which is not merged upstream
+    # See holo-team/tasks#2413
+    "0001-acp-destroy-the-previous-ext-volume-client-before-re.patch"
+    "0002-varlink-free-the-client-when-it-is-destroyed.patch"
+    "0003-acp-drop-the-ext-volume-client-when-the-capabilities.patch"
+
     # Holo: include patch to emit a node error event when snd_pcm_start() fails
     # Note that this patch is too specific for the Deck and there is no upstream MR for it
     # See holo-team/tasks#1808
@@ -192,6 +199,9 @@ b2sums=('f4425c8fa9ab33918e52bb0c1272079dd510e1c08b1d228802ad60e7080629f1e82ec30
         '8f1cb3be599496ab2bc898a6ebbdaf131f286644ad23f57f76d79884d9d2b7757c7247a84e964abffb259721c87474b058a38df118ecb69a4542870caebe94f8'
         '46656b0301e0a8516762f4f7d6933e642fa4ab83d4e3b6bbf1d7bfa9c1a54e6c679724f092b8ef32f28e410cb593a0917318c061eebecad48c91a6ca1a25df6a'
         '585b5f0dcd6f04f890cad851aa3bb462125db4219da2da1a3edf0e63706be11542ca72dff0d357838e5f02ce247014e7e1b4be8f1feef2cc8f4b22200723a750'
+        '011b92a1b2b063ab7fcea65b5f33ceb058d9a9e4de51f3d58a160416e0dd49e6830e5a6db60ec74ab06a5ce6297749d91cd977f5caa044fca4b5ed9d75fac7a2'
+        '43731cab7db24422bbad5c8f552836a10ca26dc9d8e3be533a8111c965332b0f1f5e4c054705971d1e257d43dea3cf8d3de3078870aaba91e5b4ab3f3756c5fe'
+        'baabe12e9206e8e7550750fae70c6bf1266ae181a60aef3b60f97a02ebee7c791a8ebf44544f84112d48d84b60c73c4fa480f7eaaf5005da5ce646776c306c5d'
         '3d3664007c21b4c9d2c555bda8d9c8b8695baf9bdf2946f5583905ac5e9420fb60b9e82bf4e68175752032d3de0ca13e71c4e1ab139cb648c2d62b5e3430b3c9'
         '36f4bb59374e85fcb1a4b4281b027a54e7262476657735a3db0b3b8ef93bd4ca3cf9a2f7909f5deff527cdb6628c0ae7125815e1261f048db1282b99d0a97ad4'
         '0c07c7488e6463d83ed2c0e89df4ad8e2e10c5fcdfb1b66610aaf26672a08204d313d6cced8c4ebd2152b9f0211358b8ec3db42e1674355d32808de9a85b5b10'

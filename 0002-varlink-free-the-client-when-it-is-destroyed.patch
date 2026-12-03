@@ -1,0 +1,28 @@
+From 9bac1500fc1dffe81a961c4633143e5e5abf4c5b Mon Sep 17 00:00:00 2001
+From: Julian Bouzas <julian.bouzas@collabora.com>
+Date: Thu, 3 Dec 2026 10:03:38 -0500
+Subject: [PATCH 2/3] varlink: free the client when it is destroyed
+
+do_destroy() never unlinked the client from impl->clients nor freed it,
+which leaked it and made impl_clear() loop forever.
+---
+ spa/plugins/support/varlink.c | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/spa/plugins/support/varlink.c b/spa/plugins/support/varlink.c
+index 99b50256f..fe64f16ee 100644
+--- a/spa/plugins/support/varlink.c
++++ b/spa/plugins/support/varlink.c
+@@ -266,6 +266,9 @@ static void do_destroy(struct client *client)
+ 			destroy, SPA_VERSION_VARLINK_CLIENT_EVENTS);
+ 
+ 	spa_hook_list_clean(&client->listeners);
++
++	spa_list_remove(&client->link);
++	free(client);
+ }
+ 
+ static void
+-- 
+2.56.1
+

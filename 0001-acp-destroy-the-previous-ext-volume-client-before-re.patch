@@ -1,0 +1,30 @@
+From 9977af2c544358ee6b581d62f812727297701844 Mon Sep 17 00:00:00 2001
+From: Julian Bouzas <julian.bouzas@collabora.com>
+Date: Thu, 3 Dec 2026 10:03:38 -0500
+Subject: [PATCH 1/3] acp: destroy the previous ext-volume client before
+ reconnecting
+
+Every profile activation leaked the previous varlink client and added
+the same listener hook to both clients, so a hangup on the leaked client
+looped forever over its corrupted listener list.
+---
+ spa/plugins/alsa/acp/ext-volume.c | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/spa/plugins/alsa/acp/ext-volume.c b/spa/plugins/alsa/acp/ext-volume.c
+index 6f08e7b8b..ed8bc823f 100644
+--- a/spa/plugins/alsa/acp/ext-volume.c
++++ b/spa/plugins/alsa/acp/ext-volume.c
+@@ -61,6 +61,9 @@ spa_acp_ext_volume_init(struct spa_acp_ext_volume *ext_volume, struct spa_varlin
+ 	size_t len;
+ 	int res;
+ 
++	/* device_enable() calls this again on every profile activation */
++	spa_acp_ext_volume_destroy(ext_volume);
++
+ 	pa_log_info("Connecting to external volume control at '%s'", path);
+ 
+ 	ext_volume->client = spa_varlink_connect(varlink, path);
+-- 
+2.56.1
+

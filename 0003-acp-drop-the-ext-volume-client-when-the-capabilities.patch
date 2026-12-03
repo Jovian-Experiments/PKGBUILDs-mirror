@@ -1,0 +1,37 @@
+From e457549e022cf79fba932044201d1cf568768dad Mon Sep 17 00:00:00 2001
+From: Julian Bouzas <julian.bouzas@collabora.com>
+Date: Thu, 3 Dec 2026 10:03:38 -0500
+Subject: [PATCH 3/3] acp: drop the ext-volume client when the capabilities
+ query fails
+
+Destroy the varlink client if GetCapabilities fails, instead of keeping
+a connection that is never used for volume control.
+---
+ spa/plugins/alsa/acp/ext-volume.c | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/spa/plugins/alsa/acp/ext-volume.c b/spa/plugins/alsa/acp/ext-volume.c
+index ed8bc823f..e16ca1f20 100644
+--- a/spa/plugins/alsa/acp/ext-volume.c
++++ b/spa/plugins/alsa/acp/ext-volume.c
+@@ -88,7 +88,7 @@ spa_acp_ext_volume_init(struct spa_acp_ext_volume *ext_volume, struct spa_varlin
+ 
+ 	if (res < 0) {
+ 		pa_log_error("Failed to query volume control capabilities: %s", spa_strerror(res));
+-		return res;
++		goto done;
+ 	}
+ 
+ 	spa_json_begin_object(&reply_json, reply, res);
+@@ -136,6 +136,8 @@ spa_acp_ext_volume_init(struct spa_acp_ext_volume *ext_volume, struct spa_varlin
+ 
+ 	res = 0;
+ done:
++	if (res < 0)
++		spa_acp_ext_volume_destroy(ext_volume);
+ 	return res;
+ }
+ 
+-- 
+2.56.1
+
