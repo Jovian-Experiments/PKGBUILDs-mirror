@@ -6,7 +6,7 @@
 pkgname=kwin
 pkgver=6.8.2
 _dirver=$(echo $pkgver | cut -d. -f1-3)
-pkgrel=1.4
+pkgrel=1.5
 pkgdesc='An easy to use, but flexible, Wayland compositor'
 arch=(x86_64)
 url='https://kde.org/plasma-desktop/'
@@ -101,6 +101,8 @@ source=(
         0008-outputconfigurationstore-improve-the-default-scale-f.patch
         0009-fix-input-crash.patch
         0010-add-events-on-startup.patch
+        0001-Fix-xwayland-keymap-changes.patch # Drop in Plasma 6.9
+        0002-Reset-custom-symbol-keymap-more-lazily.patch # Drop in Plasma 6.9
         )
 sha256sums=('ea5e68d957c7d70abed97222a592d4445fda29129e20942658badd224ee138b4'
             'SKIP'
@@ -109,7 +111,9 @@ sha256sums=('ea5e68d957c7d70abed97222a592d4445fda29129e20942658badd224ee138b4'
             '91289ca857da621c4ece6fd24b51f0c43e8bf31dd567da261af0c7e71a4093a9'
             'c2d164309123c2a743c2d2cd82031e031eb0a924df0eb06e9527c8e4911980e0'
             '657c90be8f2051f742a583e4ce38388d502ecaf0e402f2b01743ceb358836f68'
-            'cd2d27071eabe7f055d3cd0ce55d51dd7016e98b24582b74659195b2fb1f4871')
+            'cd2d27071eabe7f055d3cd0ce55d51dd7016e98b24582b74659195b2fb1f4871'
+            '5fae4e30a972336a2907ee4bf67ccd53b3dfdc8e4d3a01ffffc356fc2ad496e6'
+            '2efb71e6c0479222b730d713dc43071100d1809c1578a6e578c6ad59e83f1b74')
 
 validpgpkeys=('E0A3EB202F8E57528E13E72FD7574483BB57B18D'  # Jonathan Esk-Riddell <jr@jriddell.org>
               '0AAC775BB6437A8D9AF7A3ACFE0784117FBCE11D'  # Bhushan Shah <bshah@kde.org>
@@ -118,6 +122,8 @@ validpgpkeys=('E0A3EB202F8E57528E13E72FD7574483BB57B18D'  # Jonathan Esk-Riddell
               '1FA881591C26B276D7A5518EEAAF29B42A678C20') # Marco Martin <notmart@gmail.com>
 
 prepare() {
+  patch -p1 -d "$srcdir/$pkgname-$pkgver" -i "$srcdir/0001-Fix-xwayland-keymap-changes.patch"
+  patch -p1 -d "$srcdir/$pkgname-$pkgver" -i "$srcdir/0002-Reset-custom-symbol-keymap-more-lazily.patch"
   patch -p1 -d "$srcdir/$pkgname-$pkgver" -i "$srcdir/0002-Load-current-brightness-from-device.patch"
   patch -p1 -d "$srcdir/$pkgname-$pkgver" -i "$srcdir/0006-inputmethod-Skip-input-events-from-fake-input.patch"
   patch -p1 -d "$srcdir/$pkgname-$pkgver" -i "$srcdir/0007-backends-libinput-list-devices-during-setup.patch"

@@ -1,0 +1,478 @@
+From 3d3041bb80811430ccdc580079b59208dc96f8ca Mon Sep 17 00:00:00 2001
+From: David Redondo <kde@david-redondo.de>
+Date: Mon, 23 Nov 2026 12:06:14 +0100
+Subject: [PATCH 2/2] Reset custom symbol keymap more lazily
+
+This fixes sending a custom symbol to X11 clients. Before we were triggering
+two races between the Xwayland the X client consistently by resetting the keymap
+immediately again after sending the key event.
+The first is that Xwayland queues key events to send them to clients later
+while keymap change events are processed immediately, this is arguably a bug
+in Xwayland.
+
+The second one however is a fundamental problem that cannot be fixed easily,
+a x11 keymap change event does not carry the keymap inside it just notifies
+the client of a change. The client has then to talk to the server again to
+fetch the new keymap of the device. When we are sending two keymap events
+in quick succession to Xwayland,  a client  that processes the first change
+will end up fetching the keymap of the second event which Xwayland already
+processed.
+
+We can fix this by delaying forwarding our keymap to the client until we actually
+need to do it which is when sending the next keyboard event.
+This also potentially reduces noise and overhead for wayland clients.
+---
+ .../integration/keyboard_layout_test.cpp      |  2 +
+ autotests/integration/xwayland_input_test.cpp | 11 +---
+ src/backends/fakeinput/fakeinputbackend.cpp   | 55 +---------------
+ src/core/inputdevice.h                        |  1 +
+ src/input.cpp                                 |  1 +
+ src/keyboard_input.cpp                        | 63 +++++++++++++++++++
+ src/keyboard_input.h                          | 13 +---
+ src/keyboard_layout.cpp                       |  2 +
+ src/plugins/eis/eisdevice.cpp                 | 54 +---------------
+ src/xkb.cpp                                   | 13 +++-
+ src/xkb.h                                     | 19 ++++--
+ 11 files changed, 101 insertions(+), 133 deletions(-)
+
+diff --git a/autotests/integration/keyboard_layout_test.cpp b/autotests/integration/keyboard_layout_test.cpp
+index 3d677cee99..acac364bf4 100644
+--- a/autotests/integration/keyboard_layout_test.cpp
++++ b/autotests/integration/keyboard_layout_test.cpp
+@@ -601,6 +601,7 @@ void KeyboardLayoutTest::testNumLock()
+     group.writeEntry("NumLock", 0, KConfig::Notify);
+     group.sync();
+     xkb->reconfigure();
++    xkb->flushKeymap();
+     // now it should be on
+     QVERIFY(xkb->leds().testFlag(LED::NumLock));
+     // pressing should result in it being off
+@@ -617,6 +618,7 @@ void KeyboardLayoutTest::testNumLock()
+     group.writeEntry("NumLock", 1, KConfig::Notify);
+     group.sync();
+     xkb->reconfigure();
++    xkb->flushKeymap();
+     QVERIFY(!xkb->leds().testFlag(LED::NumLock));
+ }
+ 
+diff --git a/autotests/integration/xwayland_input_test.cpp b/autotests/integration/xwayland_input_test.cpp
+index 8bfee62580..1ec5ab6efa 100644
+--- a/autotests/integration/xwayland_input_test.cpp
++++ b/autotests/integration/xwayland_input_test.cpp
+@@ -434,14 +434,9 @@ void XWaylandInputTest::testKeyboardInput()
+ 
+     QTRY_COMPARE(eventReader.receivedText(), QStringLiteral("aB "));
+     auto sendCustomKeysym = [&](xkb_keysym_t keysym) {
+-        QVERIFY(input()->keyboard()->xkb()->updateToKeymapForKeySym(Xkb::scratchKeycode, keysym));
+-        QVERIFY(keymapChangedSpy.wait()); // IRL we can't wait for this!
+-
+-        tap(KEY_F24);
+-
+-        keymapChangedSpy.clear();
+-        input()->keyboard()->xkb()->reconfigure();
+-        QVERIFY(keymapChangedSpy.wait()); // IRL we can't wait for this!
++        input()->keyboard()->processKeySym(keysym, KeyboardKeyState::Pressed, std::chrono::milliseconds(timestamp++), nullptr);
++        input()->keyboard()->processKeySym(keysym, KeyboardKeyState::Released, std::chrono::milliseconds(timestamp++), nullptr);
++        QVERIFY(keymapChangedSpy.wait()); // IRL we can't wait this to happen in the client, but X is racey and this keeps the test working.
+     };
+ 
+     sendCustomKeysym(XKB_KEY_adiaeresis);
+diff --git a/src/backends/fakeinput/fakeinputbackend.cpp b/src/backends/fakeinput/fakeinputbackend.cpp
+index 3685504a7c..f636d04e02 100644
+--- a/src/backends/fakeinput/fakeinputbackend.cpp
++++ b/src/backends/fakeinput/fakeinputbackend.cpp
+@@ -298,60 +298,7 @@ void FakeInputBackendPrivate::org_kde_kwin_fake_input_keyboard_keysym(Resource *
+         return;
+     }
+ 
+-    std::optional<Xkb::KeyCode> keyCode = input()->keyboard()->xkb()->keycodeFromKeysym(keySym);
+-    // grab the current modifier state, cache it, send our key with our own modifiers at a known state, then reset back
+-    xkb_state *state = input()->keyboard()->xkb()->state();
+-    xkb_mod_mask_t formerDepressed = xkb_state_serialize_mods(state, XKB_STATE_MODS_DEPRESSED);
+-    xkb_mod_mask_t formerLatched = xkb_state_serialize_mods(state, XKB_STATE_MODS_LATCHED);
+-    xkb_mod_mask_t formerLocked = xkb_state_serialize_mods(state, XKB_STATE_MODS_LOCKED);
+-    xkb_layout_index_t formerLayout = xkb_state_serialize_layout(state, XKB_STATE_LAYOUT_EFFECTIVE);
+-
+-    if (keyCode) {
+-        // if the keysym is "F" we need to temporarily depress shift before the F key and most importantly unset it after
+-        // however we still want modifiers like pressing control and alt to still work.
+-
+-        // In addition if a modifier key is received we want that modifier state to persist until released, so don't set/unset modifiers when forwarding
+-        static const QSet<xkb_keysym_t> modifierKeySyms = {
+-            XKB_KEY_Shift_L,
+-            XKB_KEY_Shift_R,
+-            XKB_KEY_Control_L,
+-            XKB_KEY_Control_R,
+-            XKB_KEY_Alt_L,
+-            XKB_KEY_Alt_R,
+-            XKB_KEY_Meta_L,
+-            XKB_KEY_Meta_R,
+-            XKB_KEY_Super_L,
+-            XKB_KEY_Super_R,
+-        };
+-
+-        const bool isModifier = modifierKeySyms.contains(keySym);
+-        if (isModifier) {
+-            sendKey(device, keyCode->keyCode, nativeState);
+-        } else {
+-            input()->keyboard()->xkb()->updateModifiers(formerDepressed | keyCode->modifiers, formerLatched, formerLocked, formerLayout);
+-            sendKey(device, keyCode->keyCode, nativeState);
+-            input()->keyboard()->xkb()->updateModifiers(formerDepressed, formerLatched, formerLocked, formerLayout);
+-        }
+-        return;
+-    }
+-
+-    // otherwise create a new keymap and send that one key
+-    // clients don't seem to like having a keymap change whilst a key is pressed
+-    // for now send a fake release with every press and ignore other releases. We can make the keymap resetting more lazy if it's an issue IRL
+-    if (nativeState == KeyboardKeyState::Pressed) {
+-        bool keymapUpdated = input()->keyboard()->xkb()->updateToKeymapForKeySym(Xkb::scratchKeycode, keySym);
+-        if (!keymapUpdated) {
+-            return;
+-        }
+-        sendKey(device, Xkb::scratchKeycode, KeyboardKeyState::Pressed);
+-
+-        for (quint32 key : std::as_const(device->pressedKeys)) {
+-            sendKey(device, key, KeyboardKeyState::Released);
+-        }
+-        // reset keyboard back
+-        input()->keyboard()->xkb()->reconfigure();
+-        input()->keyboard()->xkb()->updateModifiers(formerDepressed, formerLatched, formerLocked, formerLayout);
+-    }
++    Q_EMIT device->keySymChanged(keySym, nativeState, currentTime(), device);
+ }
+ 
+ void FakeInputBackendPrivate::sendKey(FakeInputDevice *device, uint32_t keyCode, KeyboardKeyState state)
+diff --git a/src/core/inputdevice.h b/src/core/inputdevice.h
+index 8029b59c5f..c100f61ec8 100644
+--- a/src/core/inputdevice.h
++++ b/src/core/inputdevice.h
+@@ -135,6 +135,7 @@ public:
+ 
+ Q_SIGNALS:
+     void keyChanged(quint32 key, KeyboardKeyState, std::chrono::microseconds time, InputDevice *device);
++    void keySymChanged(quint32 sym, KeyboardKeyState, std::chrono::microseconds time, InputDevice *device);
+     void pointerButtonChanged(quint32 button, PointerButtonState state, std::chrono::microseconds time, InputDevice *device);
+     void pointerMotionAbsolute(const QPointF &position, std::chrono::microseconds time, InputDevice *device);
+     void pointerMotion(const QPointF &delta, const QPointF &deltaNonAccelerated, std::chrono::microseconds time, InputDevice *device);
+diff --git a/src/input.cpp b/src/input.cpp
+index 74d63fd8fe..b8a14bf035 100644
+--- a/src/input.cpp
++++ b/src/input.cpp
+@@ -3247,6 +3247,7 @@ void InputRedirection::updateLeds(LEDs leds)
+ void InputRedirection::addInputDevice(InputDevice *device)
+ {
+     connect(device, &InputDevice::keyChanged, m_keyboard, &KeyboardInputRedirection::processKey);
++    connect(device, &InputDevice::keySymChanged, m_keyboard, &KeyboardInputRedirection::processKeySym);
+ 
+     connect(device, &InputDevice::pointerMotionAbsolute,
+             m_pointer, &PointerInputRedirection::processMotionAbsolute);
+diff --git a/src/keyboard_input.cpp b/src/keyboard_input.cpp
+index 5597455500..c26dc7b369 100644
+--- a/src/keyboard_input.cpp
++++ b/src/keyboard_input.cpp
+@@ -276,6 +276,62 @@ static constexpr std::array s_modifierKeys = {
+     Qt::Key_ScrollLock,
+ };
+ 
++void KeyboardInputRedirection::processKeySym(uint32_t sym, KeyboardKeyState state, std::chrono::microseconds time, InputDevice *device)
++{
++    input()->setLastInputHandler(this);
++    if (!m_inited) {
++        return;
++    }
++
++    // grab the current modifier state, cache it, send our key with our own modifiers at a known state, then reset back
++    const auto modifierState = m_xkb->modifierState();
++    const auto layout = m_xkb->currentLayout();
++
++    std::optional<Xkb::KeyCode> keyCode = input()->keyboard()->xkb()->keycodeFromKeysym(sym);
++    if (keyCode) {
++        // if the keysym is "F" we need to temporarily depress shift before the F key and most importantly unset it after
++        // however we still want modifiers like pressing control and alt to still work.
++
++        // In addition if a modifier key is received we want that modifier state to persist until released, so don't set/unset modifiers when forwarding
++        static const QSet<xkb_keysym_t> modifierKeySyms = {
++            XKB_KEY_Shift_L,
++            XKB_KEY_Shift_R,
++            XKB_KEY_Control_L,
++            XKB_KEY_Control_R,
++            XKB_KEY_Alt_L,
++            XKB_KEY_Alt_R,
++            XKB_KEY_Meta_L,
++            XKB_KEY_Meta_R,
++            XKB_KEY_Super_L,
++            XKB_KEY_Super_R,
++        };
++
++        const bool isModifier = modifierKeySyms.contains(sym);
++        if (isModifier) {
++            processKey(keyCode->keyCode, state, time, device);
++        } else {
++            m_xkb->updateModifiers(modifierState.depressed | keyCode->modifiers, modifierState.latched, modifierState.locked, layout);
++            processKey(keyCode->keyCode, state, time, device);
++            m_xkb->updateModifiers(modifierState.depressed, modifierState.latched, modifierState.locked, layout);
++        }
++        return;
++    }
++
++    // clients don't seem to like having a keymap change whilst a key is pressed
++    // for now send a fake release with every press and ignore other releases. We can make the keymap resetting more lazy if it's an issue IRL
++    if (state == KeyboardKeyState::Pressed) {
++        const bool keymapUpdated = m_xkb->updateToKeymapForKeySym(Xkb::scratchKeycode, sym);
++        if (!keymapUpdated) {
++            return;
++        }
++        processKeyInternal(Xkb::scratchKeycode, KeyboardKeyState::Pressed, time, device);
++        processKeyInternal(Xkb::scratchKeycode, KeyboardKeyState::Released, time, device);
++    }
++
++    m_xkb->reconfigure();
++    m_xkb->updateModifiers(modifierState.depressed, modifierState.latched, modifierState.locked, layout);
++}
++
+ void KeyboardInputRedirection::processKey(uint32_t key, KeyboardKeyState state, std::chrono::microseconds time, InputDevice *device)
+ {
+     input()->setLastInputHandler(this);
+@@ -283,6 +339,13 @@ void KeyboardInputRedirection::processKey(uint32_t key, KeyboardKeyState state,
+         return;
+     }
+ 
++    processKeyInternal(key, state, time, device);
++}
++
++void KeyboardInputRedirection::processKeyInternal(uint32_t key, KeyboardKeyState state, std::chrono::microseconds time, InputDevice *device)
++{
++    m_xkb->flushKeymap();
++
+     m_keyRepeatSpy->keyboardKey(key, state, time);
+ 
+     if (!waylandServer()->isKeyboardShortcutsInhibited()) {
+diff --git a/src/keyboard_input.h b/src/keyboard_input.h
+index e5a5fde82a..8823a3630e 100644
+--- a/src/keyboard_input.h
++++ b/src/keyboard_input.h
+@@ -9,6 +9,7 @@
+ #pragma once
+ 
+ #include "input.h"
++#include "xkb.h"
+ 
+ #include <QObject>
+ #include <QPointF>
+@@ -17,15 +18,6 @@
+ #include <KSharedConfig>
+ 
+ class QWindow;
+-struct xkb_context;
+-struct xkb_keymap;
+-struct xkb_state;
+-struct xkb_compose_table;
+-struct xkb_compose_state;
+-typedef uint32_t xkb_mod_index_t;
+-typedef uint32_t xkb_led_index_t;
+-typedef uint32_t xkb_keysym_t;
+-typedef uint32_t xkb_layout_index_t;
+ 
+ namespace KWin
+ {
+@@ -35,7 +27,6 @@ class InputDevice;
+ class InputRedirection;
+ class KeyboardLayout;
+ class ModifiersChangedSpy;
+-class Xkb;
+ class KeyboardRepeat;
+ class KeyStateChangedSpy;
+ 
+@@ -56,6 +47,7 @@ public:
+      * @internal
+      */
+     void processKey(uint32_t key, KeyboardKeyState state, std::chrono::microseconds time, InputDevice *device = nullptr);
++    void processKeySym(uint32_t sym, KeyboardKeyState state, std::chrono::microseconds time, InputDevice *device = nullptr);
+ 
+     Xkb *xkb() const;
+     Qt::KeyboardModifiers modifiers() const;
+@@ -79,6 +71,7 @@ Q_SIGNALS:
+ 
+ private:
+     Window *pickFocus() const;
++    void processKeyInternal(uint32_t key, KeyboardKeyState state, std::chrono::microseconds time, InputDevice *device = nullptr);
+ 
+     InputRedirection *m_input;
+     bool m_inited = false;
+diff --git a/src/keyboard_layout.cpp b/src/keyboard_layout.cpp
+index 69329d7850..138006118a 100644
+--- a/src/keyboard_layout.cpp
++++ b/src/keyboard_layout.cpp
+@@ -111,11 +111,13 @@ void KeyboardLayout::reconfigure()
+         m_configGroup.config()->reparseConfiguration();
+         const QString policyKey = m_configGroup.readEntry("SwitchMode", QStringLiteral("Global"));
+         m_xkb->reconfigure();
++        m_xkb->flushKeymap();
+         if (!m_policy || m_policy->name() != policyKey) {
+             m_policy = KeyboardLayoutSwitching::Policy::create(m_xkb, this, m_configGroup, policyKey);
+         }
+     } else {
+         m_xkb->reconfigure();
++        m_xkb->flushKeymap();
+     }
+     resetLayout();
+ }
+diff --git a/src/plugins/eis/eisdevice.cpp b/src/plugins/eis/eisdevice.cpp
+index 63a213ee8f..8947ca3fcf 100644
+--- a/src/plugins/eis/eisdevice.cpp
++++ b/src/plugins/eis/eisdevice.cpp
+@@ -158,59 +158,7 @@ void EisDevice::sendKey(uint32_t keyCode, KeyboardKeyState state)
+ 
+ void EisDevice::sendKeySym(xkb_keysym_t keySym, KeyboardKeyState keyState)
+ {
+-    std::optional<Xkb::KeyCode> keyCode = input()->keyboard()->xkb()->keycodeFromKeysym(keySym);
+-    // grab the current modifier state, cache it, send our key with our own modifiers at a known state, then reset back
+-    xkb_state *state = input()->keyboard()->xkb()->state();
+-    xkb_mod_mask_t formerDepressed = xkb_state_serialize_mods(state, XKB_STATE_MODS_DEPRESSED);
+-    xkb_mod_mask_t formerLatched = xkb_state_serialize_mods(state, XKB_STATE_MODS_LATCHED);
+-    xkb_mod_mask_t formerLocked = xkb_state_serialize_mods(state, XKB_STATE_MODS_LOCKED);
+-    xkb_layout_index_t formerLayout = xkb_state_serialize_layout(state, XKB_STATE_LAYOUT_EFFECTIVE);
+-    if (keyCode) {
+-        // if the keysym is "F" we need to temporarily depress shift before the F key and most importantly unset it after
+-        // however we still want modifiers like pressing control and alt to still work.
+-
+-        // In addition if a modifier key is received we want that modifier state to persist until released, so don't set/unset modifiers when forwarding
+-        static const QSet<xkb_keysym_t> modifierKeySyms = {
+-            XKB_KEY_Shift_L,
+-            XKB_KEY_Shift_R,
+-            XKB_KEY_Control_L,
+-            XKB_KEY_Control_R,
+-            XKB_KEY_Alt_L,
+-            XKB_KEY_Alt_R,
+-            XKB_KEY_Meta_L,
+-            XKB_KEY_Meta_R,
+-            XKB_KEY_Super_L,
+-            XKB_KEY_Super_R,
+-        };
+-
+-        const bool isModifier = modifierKeySyms.contains(keySym);
+-        if (isModifier) {
+-            sendKey(keyCode->keyCode, keyState);
+-        } else {
+-            input()->keyboard()->xkb()->updateModifiers(formerDepressed | keyCode->modifiers, formerLatched, formerLocked, formerLayout);
+-            sendKey(keyCode->keyCode, keyState);
+-            input()->keyboard()->xkb()->updateModifiers(formerDepressed, formerLatched, formerLocked, formerLayout);
+-        }
+-        return;
+-    }
+-
+-    // otherwise create a new keymap and send that one key
+-    // clients don't seem to like having a keymap change whilst a key is pressed
+-    // for now send a fake release with every press and ignore other releases. We can make the keymap resetting more lazy if it's an issue IRL
+-    if (keyState == KeyboardKeyState::Pressed) {
+-        bool keymapUpdated = input()->keyboard()->xkb()->updateToKeymapForKeySym(Xkb::scratchKeycode, keySym);
+-        if (!keymapUpdated) {
+-            return;
+-        }
+-        sendKey(Xkb::scratchKeycode, KeyboardKeyState::Pressed);
+-
+-        for (quint32 key : std::as_const(pressedKeys)) {
+-            sendKey(key, KeyboardKeyState::Released);
+-        }
+-        // reset keyboard back
+-        input()->keyboard()->xkb()->reconfigure();
+-        input()->keyboard()->xkb()->updateModifiers(formerDepressed, formerLatched, formerLocked, formerLayout);
+-    }
++    Q_EMIT keySymChanged(keySym, keyState, currentTime(), this);
+ }
+ 
+ }
+diff --git a/src/xkb.cpp b/src/xkb.cpp
+index 34e5e7a58c..9a63451554 100644
+--- a/src/xkb.cpp
++++ b/src/xkb.cpp
+@@ -643,6 +643,7 @@ XkbKeymapPtr Xkb::loadKeymapFromLocale1()
+ void Xkb::updateKeymap(XkbKeymapPtr &&keymap)
+ {
+     Q_ASSERT(keymap);
++    m_keyMapDirty = true;
+     XkbStatePtr state(xkb_state_new(keymap.get()));
+     if (!state) {
+         qCWarning(KWIN_XKB) << "Could not create XKB state";
+@@ -707,6 +708,14 @@ void Xkb::updateKeymap(XkbKeymapPtr &&keymap)
+         setLock(m_numModifier, numLockIsOn);
+         setLock(m_capsModifier, capsLockIsOn);
+     }
++}
++
++void Xkb::flushKeymap()
++{
++    if (!m_keyMapDirty) {
++        return;
++    }
++    m_keyMapDirty = false;
+ 
+     createKeymapFile();
+     forwardModifiers();
+@@ -1343,14 +1352,14 @@ XkbKeymapPtr Xkb::createKeymapForKeysym(xkb_keycode_t newKeycode,
+ {
+     char symName[64];
+     if (xkb_keysym_get_name(customSym, symName, sizeof(symName)) <= 0) {
+-        qWarning() << "Could not find name for keysym" << customSym;
++        qCWarning(KWIN_XKB) << "Could not find name for keysym" << customSym;
+         return {};
+     }
+ 
+     const int keycode = newKeycode + EVDEV_OFFSET;
+     const char *keyName = xkb_keymap_key_get_name(m_keymap.get(), keycode);
+     if (!keyName) {
+-        qWarning() << "Could not find key name for keycode" << keycode;
++        qCWarning(KWIN_XKB) << "Could not find key name for keycode" << keycode;
+         return {};
+     }
+ 
+diff --git a/src/xkb.h b/src/xkb.h
+index 8e29abc804..74ad3822b2 100644
+--- a/src/xkb.h
++++ b/src/xkb.h
+@@ -95,6 +95,13 @@ public:
+     Q_ENUM(Modifier)
+     Q_DECLARE_FLAGS(Modifiers, Modifier)
+ 
++    struct ModifierState
++    {
++        xkb_mod_index_t depressed = 0;
++        xkb_mod_index_t latched = 0;
++        xkb_mod_index_t locked = 0;
++    };
++
+     Xkb(bool followLocale1 = false);
+     ~Xkb() override;
+     void setConfig(const KSharedConfigPtr &config);
+@@ -207,8 +214,11 @@ public:
+     bool updateToKeymapForKeySym(xkb_keycode_t newKeycode,
+                                  xkb_keysym_t customSym);
+ 
++    void flushKeymap();
++
+     static QList<xkb_keysym_t> textToKeySyms(const QString &inputString);
+ 
++
+ public Q_SLOTS:
+     void reconfigure();
+ 
+@@ -256,12 +266,9 @@ private:
+     KConfigGroup m_configGroup;
+     KSharedConfigPtr m_numLockConfig;
+ 
+-    struct ModifierState
+-    {
+-        xkb_mod_index_t depressed = 0;
+-        xkb_mod_index_t latched = 0;
+-        xkb_mod_index_t locked = 0;
+-    } m_modifierState;
++    ModifierState m_modifierState;
++
++    bool m_keyMapDirty = false;
+ 
+     QPointer<SeatInterface> m_seat;
+     const bool m_followLocale1;
+-- 
+2.56.1
+
