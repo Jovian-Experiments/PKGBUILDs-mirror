@@ -1,6 +1,9 @@
 polkit.addRule(function(action, subject) {
     var allowed = { "org.freedesktop.resolve1.register-service":  true,
-                    "org.freedesktop.resolve1.unregister-service": true };
+                    "org.freedesktop.resolve1.unregister-service": true,
+                    // Used by approve-ssh-key
+                    "org.valve.policykit.holo.pkexec.run-holo-polkit-helpers-holo-enable-sshd": true,
+                    "org.valve.policykit.steamos.pkexec.run-steamos-polkit-helpers-steamos-enable-sshd": true };
 
     if (allowed[action.id]) {
         var cgroup_re = /\/system\.slice\/steamos-devkit-service\.service\b/;
