@@ -33,7 +33,7 @@ pkgname=(
   pulse-native-provider
 )
 pkgver=1.6.8
-pkgrel=1.10
+pkgrel=1.11
 epoch=1
 pkgdesc="Low-latency audio/video router and processor"
 url="https://pipewire.org"
@@ -175,6 +175,9 @@ source=(
 
     # Holo: Backport of https://gitlab.freedesktop.org/pipewire/pipewire/-/merge_requests/3086
     "0001-spa-acp-Use-hdmi-device-for-AC3-profiles-so-we-can-s.patch"
+
+    # Holo: Backport of https://gitlab.freedesktop.org/pipewire/pipewire/-/merge_requests/3166
+    "0001-bluez5-defer-BAP-SelectProperties-until-the-device-s.patch"
   )
 b2sums=('f4425c8fa9ab33918e52bb0c1272079dd510e1c08b1d228802ad60e7080629f1e82ec30f19dd9e344cd6476803773d79f50957ddfeecfc01d657550a712fd6ba'
         'b999796fc69ecd661b7cd761b98daf81412e4a02e649d74d8d8ec7d2c6cf0169f6062ea03131313a5b03a50529e956289baf0068f0631ea58243d42f1fae4d6e'
@@ -219,7 +222,8 @@ b2sums=('f4425c8fa9ab33918e52bb0c1272079dd510e1c08b1d228802ad60e7080629f1e82ec30
         '5ac250741eb7ff5b16b37010eb21ecefef271ef5e7391b752138e247c09e9b51d9410105603a3eb1e67a4b01080583c9a136af3a3543485264327e0d2fc171b1'
         '6d3268c4fd94748cf82108526b12ee1b68a3a305fbaf6d2c734d2b6135828ec05907057db063195cc3674924cb527521cd895b8cdf9815c2cb9e8632038ac4eb'
         '2057e07ea4509beb6fea6fc51ed43bbe68bf4188251b32cb9c9b9bc15e512b28150abd441f3ec9c7f634bf1356616a0fafc5311bad6068620cc26ab1d4544c30'
-        'cba730534bafb0b81c257447118ea336f449ed3b91762952a865c33f17b2560463e9f67001f7208e09e2cc1808651d8d69349b389f8169c2c3d04eb986e8fbf1')
+        'cba730534bafb0b81c257447118ea336f449ed3b91762952a865c33f17b2560463e9f67001f7208e09e2cc1808651d8d69349b389f8169c2c3d04eb986e8fbf1'
+        '58e710d4718e2f3cdfca08c147f7fdc5a97a5b597482af80b11965a33bf1996a74ddb9ecc935752f4788d4b97127b04bdf1e32d1936c6e1bca58c0635a334fff')
 
 prepare() {
   cd pipewire
