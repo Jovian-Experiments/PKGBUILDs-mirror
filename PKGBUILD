@@ -6,7 +6,7 @@
 pkgname=kwin
 pkgver=6.8.2
 _dirver=$(echo $pkgver | cut -d. -f1-3)
-pkgrel=1.5
+pkgrel=1.6
 pkgdesc='An easy to use, but flexible, Wayland compositor'
 arch=(x86_64)
 url='https://kde.org/plasma-desktop/'
@@ -95,14 +95,22 @@ groups=(
 source=(
   https://download.kde.org/stable/plasma/$_dirver/$pkgname-$pkgver.tar.xz{,.sig}
 
-        0002-Load-current-brightness-from-device.patch # Keep screen brightness from gamescope, track at https://bugs.kde.org/show_bug.cgi?id=508163
-        0006-inputmethod-Skip-input-events-from-fake-input.patch #Currently deck specific, a workaround for the Steam OSK. Test CJK input with both SteamOSK and a physical keyboard both work before dropping
+        # Holo: Keep screen brightness from gamescope, track at https://bugs.kde.org/show_bug.cgi?id=508163
+        0002-Load-current-brightness-from-device.patch
+        # Holo: Currently deck specific, a workaround for the Steam OSK. Test CJK input with both SteamOSK and a physical keyboard both work before dropping
+        0006-inputmethod-Skip-input-events-from-fake-input.patch
+        # Holo: Drop in Plasma 6.9
         0007-backends-libinput-list-devices-during-setup.patch
+        # Holo: Drop in Plasma 6.9
         0008-outputconfigurationstore-improve-the-default-scale-f.patch
+        # Holo: Drop in Plasma 6.9
         0009-fix-input-crash.patch
+        # Holo: Drop in Plasma 6.9
         0010-add-events-on-startup.patch
-        0001-Fix-xwayland-keymap-changes.patch # Drop in Plasma 6.9
-        0002-Reset-custom-symbol-keymap-more-lazily.patch # Drop in Plasma 6.9
+        # Holo: Drop in Plasma 6.9
+        0001-Fix-xwayland-keymap-changes.patch
+        # Holo: Drop in Plasma 6.9
+        0002-Reset-custom-symbol-keymap-more-lazily.patch
         )
 sha256sums=('ea5e68d957c7d70abed97222a592d4445fda29129e20942658badd224ee138b4'
             'SKIP'
