@@ -1,7 +1,7 @@
 # Maintainer: Umang Jain (uajain) <uajain@igalia.com>
 
 pkgbase=linux-neptune-72-devel
-_tag=7.2.15-valve1nofrl2
+_tag=7.2.15-valve-stable3.9-3
 pkgver=${_tag//-/.}
 pkgrel=1
 pkgdesc='Linux'
@@ -34,7 +34,7 @@ source=(
   config-neptune  # Jupiter: the neptune kernel fragment file (overrides 'config.x86_64' above)
   config-neptune-devel  # Jupiter: the neptune devel kernel fragment file
 )
-sha256sums=('be0391d9204506eb4f63fa5683b03e0e79d7d6504edbfbd8b721b27f6f1932f7'
+sha256sums=('099010727e9f5a685284ceacba241f726f31ce17b830741e373dc21f4b913e3c'
             'ecd8c76eb203493e67ba4052e7bc1fa46f51c91566f102172e7a18d7de2dd5eb'
             'b91c3ed65067704c8fdb8289d44ed18aa62f98f52c3b6d91fb72bc5b1606ae79'
             'a9e0f3aa421a4cd2ccc840853d52b7aaeb2e2792238e4e953d0776f0f3061bc6')
