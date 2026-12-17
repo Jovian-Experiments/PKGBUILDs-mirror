@@ -2,9 +2,9 @@
 # Maintainer: Jan Alexander Steffens (heftig) <heftig@archlinux.org>
 
 pkgbase=linux-neptune-72
-_tag=7.2.15-valve1
+_tag=7.2.15-valve-stable3.9-3
 pkgver=${_tag//-/.}
-pkgrel=2
+pkgrel=1
 pkgdesc='Linux'
 url="https://gitlab.steamos.cloud/jupiter/linux-integration/-/tree/$_tag"
 arch=(
@@ -52,10 +52,10 @@ validpgpkeys=(
   647F28654894E3BD457199BE38DBBDC86092693E  # Greg Kroah-Hartman
   83BC8889351B5DEBBB68416EB8AC08600F108CDF  # Jan Alexander Steffens (heftig)
 )
-sha256sums=('ae2af1e4ab6b585b36995e61bbe26fcf91df1140803c4fd45b2ff4a7f5691e6e'
+sha256sums=('099010727e9f5a685284ceacba241f726f31ce17b830741e373dc21f4b913e3c'
             '75fbcf70ed33994939d1dd1b4a12737bf3970936fca29f3d5a4a1ea4e0b438f3')
 sha256sums_x86_64=('ecd8c76eb203493e67ba4052e7bc1fa46f51c91566f102172e7a18d7de2dd5eb')
-b2sums=('a67151346a976378c5ad74b7209e41db82577689a328ebbcdb23b80ba123b9bf5c8c73b614f96f006c50ead548d62ee5fcb8c1e8c691427400f5a83c1c4fb1bf'
+b2sums=('1fd156e0ce198f5400ee72260c91330de2ad1091805c2238f87ce883bb9eb884f6da25f1702147637a41294aead25b15370d340e9c248b00d9cebfd0c0b67d97'
         '306070aad12ba1c98646946015ddf55bb7564986d90ba66c0757ed64211391000f201091bba53fc8f65e9191ffe87dc3a1581932614ccc3287205bac9e8c422f')
 b2sums_x86_64=('0564ea851810a155cd589bd3a5d74344f16ab2c7c5ea5aa740faaf6776230ccd115474b6164ebd32d89d8615e41d24d2612d649b987f1f2cde58476e5561fe5e')
 
