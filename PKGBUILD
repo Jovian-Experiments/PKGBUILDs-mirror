@@ -2,7 +2,7 @@
 # Maintainer: Jan Alexander Steffens (heftig) <heftig@archlinux.org>
 
 pkgbase=linux-neptune-73
-_tag=7.3.8-valve1
+_tag=7.3.9-valve1
 pkgver=${_tag//-/.}
 pkgrel=1
 pkgdesc='Linux'
@@ -59,10 +59,10 @@ validpgpkeys=(
   647F28654894E3BD457199BE38DBBDC86092693E  # Greg Kroah-Hartman
   83BC8889351B5DEBBB68416EB8AC08600F108CDF  # Jan Alexander Steffens (heftig)
 )
-sha256sums=('e7a764eb9f1121bb370f88c0a4c56658d74f9eb79da743bd757048d95af75fc0'
+sha256sums=('2052b4ae9097f7e0d2c96f69a158d2903329795a2f3e69593b8628eed3144ecb'
             'beaf7a76ad730977514a4ea08216a70710fbc8d38176a81b31a95ee82c866e10')
 sha256sums_x86_64=('ecd8c76eb203493e67ba4052e7bc1fa46f51c91566f102172e7a18d7de2dd5eb')
-b2sums=('fb220ce3015256444146aface91739783cde271bab5e78d1e18b4b2429cde023b02765cda48b07e3d4f220dd852c5fb6c033a85b0ced6d4956ea6ae9f0cac306'
+b2sums=('b57b906f12aa5c9ab00e8cdc253a075a80d4ac2a2c1af2164e15d394f5ab29d58c13360a633c59a7518c180fbd5ff1d64061417184166d47255afcf9f79a1838'
         '5045a86c31c00c21150d0a64ec15fb0ba4a6e17a4fb555a59b8cca07affcd077d5304dabe5238a7a8ccd48b67eac11e7bb21956e496046d6f388ff1cbdd141cc')
 b2sums_x86_64=('0564ea851810a155cd589bd3a5d74344f16ab2c7c5ea5aa740faaf6776230ccd115474b6164ebd32d89d8615e41d24d2612d649b987f1f2cde58476e5561fe5e')
 
